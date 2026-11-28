@@ -1,4 +1,11 @@
 import { browser } from "wxt/browser";
+import {
+  parseUrlSafe,
+  stripWww,
+  getRegistrableDomain,
+  isSafeHttpUrl,
+  doesUrlMatchDestination,
+} from "../lib/utils";
 
 interface SessionUser {
   userId?: number;
@@ -42,42 +49,6 @@ interface EphemeralVaultItem {
 const DEFAULT_PORTAL_ORIGIN = "https://web-beta-orcin-33.vercel.app";
 const PROD_BACKEND_API = "https://backend-pi68.onrender.com";
 const LOCAL_BACKEND_API = "http://localhost:8080";
-
-const MULTI_TENANT_SUFFIXES = [
-  ".vercel.app",
-  ".onrender.com",
-  ".netlify.app",
-  ".github.io",
-  ".pages.dev",
-  ".railway.app",
-  ".herokuapp.com",
-  ".azurewebsites.net",
-  ".firebaseapp.com",
-  ".web.app",
-  ".fly.dev",
-  ".workers.dev",
-];
-
-const MULTI_PART_TLDS = new Set([
-  "co.uk",
-  "org.uk",
-  "ac.uk",
-  "com.ph",
-  "edu.ph",
-  "gov.ph",
-  "com.au",
-  "net.au",
-  "org.au",
-  "co.jp",
-  "ne.jp",
-  "or.jp",
-  "com.br",
-  "co.in",
-  "co.nz",
-  "co.za",
-  "com.sg",
-  "com.mx",
-]);
 
 export default defineBackground(() => {
   let sentinelSession: SentinelSession = {
@@ -143,9 +114,9 @@ export default defineBackground(() => {
         loginUrl: item.loginUrl || "",
         clientId: item.clientId || "",
         isVault: Boolean(
-          item.isVault ||
-            item.type === "vault" ||
-            String(item.authProtocol || "").toLowerCase() === "vault"
+          item.isVault ??
+            item.vault ??
+            (item.type === "vault" || String(item.authProtocol || "").toLowerCase() === "vault")
         ),
         vaultUsername: item.vaultUsername || "",
         mfaRequired: Boolean(item.mfaRequired ?? item.metrics?.mfaRequired ?? true),
@@ -372,49 +343,6 @@ export default defineBackground(() => {
     return sentinelSession.services?.length ? sentinelSession.services : lastKnownServices;
   }
 
-  function parseUrlSafe(raw: string): URL | null {
-    if (!raw || typeof raw !== "string") return null;
-    const trimmed = raw.trim();
-    if (!trimmed || trimmed.startsWith("/")) return null;
-    try {
-      const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-      return new URL(withProto);
-    } catch {
-      return null;
-    }
-  }
-
-  function stripWww(host: string): string {
-    const lower = host.toLowerCase();
-    return lower.startsWith("www.") && lower.length > 4 ? lower.slice(4) : lower;
-  }
-
-  function getRegistrableDomain(host: string): string {
-    const clean = stripWww(host);
-    if (clean === "localhost" || clean === "127.0.0.1") return clean;
-    for (const suffix of MULTI_TENANT_SUFFIXES) {
-      if (clean.endsWith(suffix)) {
-        return clean; // Keep full subdomain on shared hosting platforms
-      }
-    }
-    const parts = clean.split(".");
-    if (parts.length <= 2) return clean;
-    const lastTwo = parts.slice(-2).join(".");
-    if (MULTI_PART_TLDS.has(lastTwo) && parts.length >= 3) {
-      return parts.slice(-3).join(".");
-    }
-    return lastTwo;
-  }
-
-  function isSafeHttpUrl(raw: string): boolean {
-    try {
-      const u = new URL(raw);
-      return u.protocol === "https:" || u.protocol === "http:";
-    } catch {
-      return false;
-    }
-  }
-
   function isSenderFromSentinelPortal(sender: any): boolean {
     const rawUrl = sender?.url || sender?.tab?.url || "";
     if (!rawUrl) return false;
@@ -424,22 +352,6 @@ export default defineBackground(() => {
     } catch {
       return false;
     }
-  }
-
-  function doesUrlMatchDestination(tabUrlStr: string | undefined, destinationStr: string): boolean {
-    if (!tabUrlStr) return false;
-    const tabUrl = parseUrlSafe(tabUrlStr);
-    const destUrl = parseUrlSafe(destinationStr);
-    if (!tabUrl || !destUrl) return false;
-    const tabHost = stripWww(tabUrl.hostname);
-    const destHost = stripWww(destUrl.hostname);
-    if (tabHost === destHost) {
-      if ((tabHost === "localhost" || tabHost === "127.0.0.1") && destUrl.port) {
-        return tabUrl.port === destUrl.port;
-      }
-      return true;
-    }
-    return getRegistrableDomain(tabHost) === getRegistrableDomain(destHost);
   }
 
   function isSentinelPortalUrl(url: URL): boolean {
@@ -640,28 +552,23 @@ export default defineBackground(() => {
         let matchedService = matchServiceForUrl(targetUrlStr, services);
 
         // If user has not logged into Sentinel yet (so services catalog is not yet known),
-        // still allow the in-site popup on login pages so clicking "Authenticate with Sentinel"
-        // opens Sentinel /login, authenticates the user, resolves their service from the backend, and signs in.
+        // only show the in-site popup on recognized Sentinel demo apps.
         if (!matchedService && !sentinelSession.isLoggedIn && services.length === 0) {
           const parsed = parseUrlSafe(targetUrlStr);
           if (parsed && !isSentinelPortalUrl(parsed)) {
             const demoKey = resolveDemoAppKey(parsed);
-            if (demoKey || message.hasPasswordInput) {
-              const host = stripWww(parsed.hostname);
-              let friendlyName = host;
+            if (demoKey) {
+              let friendlyName = "Sentinel SSO App";
               if (demoKey === "acme_hr") friendlyName = "Acme HR Portal";
               else if (demoKey === "fintech_payroll") friendlyName = "FinTech Payroll Portal";
               else if (demoKey === "devops_incident") friendlyName = "DevOps Incident Command";
-              else if (host.includes("facebook.com")) friendlyName = "Facebook";
-              else if (host.includes("github.com")) friendlyName = "GitHub";
-              else if (host.includes("google.com")) friendlyName = "Google";
 
               matchedService = {
                 id: "",
                 name: friendlyName,
                 loginUrl: targetUrlStr,
-                clientId: demoKey || "",
-                isVault: !demoKey,
+                clientId: demoKey,
+                isVault: false,
                 mfaRequired: true,
               };
             }
@@ -762,13 +669,13 @@ export default defineBackground(() => {
 
         const approvalSenderTabId = sender.tab?.id;
 
-        // If triggered from an existing external tab's in-site popup, return to that tab and inject immediately
+        // If triggered from an existing external tab's in-site popup, verify it is still on the matching domain before injecting
         if (sourceTabId !== undefined && sourceTabId !== null) {
           const targetTabId = Number(sourceTabId);
           if (!Number.isNaN(targetTabId)) {
             try {
               const existingTab = await browser.tabs.get(targetTabId);
-              if (existingTab && existingTab.id) {
+              if (existingTab && existingTab.id && doesUrlMatchDestination(existingTab.url, sanitizedUrl)) {
                 await setEphemeralVaultItem(existingTab.id, {
                   nonce,
                   username: username || "",

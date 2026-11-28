@@ -11,7 +11,7 @@ Cross-browser browser extension middleware connecting the **Sentinel Security We
    * If logged out or unauthenticated, the extension is locked and rejects autofill commands.
 2. **Zero In-Page Floating UI**:
    * The extension creates **no floating cards, popups, or injected overlays** on destination websites.
-   * Authentication remains entirely inside the Sentinel Web Portal modal and Sentinel Mobile Authenticator app (out-of-band 2-digit number match or 6-digit TOTP).
+   * Authentication remains entirely inside the Sentinel Web Portal modal and Sentinel Mobile Authenticator app (out-of-band YES / NO push approval or 6-digit TOTP).
 3. **In-Memory Ephemeral Bridge**:
    * Upon push approval on the mobile device, credentials are sent via a single-use memory token.
    * The extension injects inputs via prototype property descriptors (bypassing React 16-19 synthetic event blocks) and submits.
