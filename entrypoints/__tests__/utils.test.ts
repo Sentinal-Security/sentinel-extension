@@ -5,7 +5,7 @@ import {
   isSafeHttpUrl,
   doesUrlMatchDestination,
   escapeHtml,
-} from "../utils.ts";
+} from "../../lib/utils.ts";
 
 test("isSafeHttpUrl rejects javascript: and data: URIs", () => {
   assert.equal(isSafeHttpUrl("https://app.example.com/login"), true);

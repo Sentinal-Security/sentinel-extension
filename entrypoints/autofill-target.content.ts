@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { escapeHtml } from "../lib/utils";
 
 export default defineContentScript({
   matches: ["<all_urls>"],
@@ -11,7 +12,7 @@ export default defineContentScript({
     "http://localhost:3004/*",
     "http://127.0.0.1:3004/*",
   ],
-  allFrames: true,
+  allFrames: false,
   runAt: "document_idle",
   main() {
     let autofillStarted = false;
@@ -202,15 +203,6 @@ export default defineContentScript({
           </div>
         </div>
       `;
-    }
-
-    function escapeHtml(str: string): string {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
     }
 
     function renderInPagePrompt(service: any, user: any, isLoggedIn: boolean) {
