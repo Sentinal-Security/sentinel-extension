@@ -134,6 +134,8 @@ export default defineContentScript({
       passwordInput?: HTMLInputElement | null
     ): HTMLElement | null {
       const explicitSelectors = [
+        "#passwordNext button",
+        "#passwordNext",
         'button[name="login"]',
         "#loginbutton",
         '[data-testid*="royal-login" i]',
@@ -570,8 +572,10 @@ export default defineContentScript({
             clearInterval(timer);
             const form = usernameInput.form || usernameInput.closest("form");
             const nextBtn =
-              form?.querySelector<HTMLElement>('button, input[type="submit"], #identifierNext') ||
-              document.querySelector<HTMLElement>('#identifierNext, button[type="submit"]');
+              document.querySelector<HTMLElement>("#identifierNext button, #identifierNext") ||
+              form?.querySelector<HTMLElement>('button[type="submit"], input[type="submit"]') ||
+              document.querySelector<HTMLElement>('button[type="submit"], input[type="submit"]') ||
+              findSubmitButton(form, usernameInput);
             if (nextBtn && password) {
               nextBtn.click();
               const nextPassword = password;

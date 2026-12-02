@@ -54,6 +54,7 @@ export function stripWww(host: string): string {
 export function getRegistrableDomain(host: string): string {
   const clean = stripWww(host);
   if (clean === "localhost" || clean === "127.0.0.1") return clean;
+  if (clean === "gmail.com" || clean.endsWith(".gmail.com")) return "google.com";
   for (const suffix of MULTI_TENANT_SUFFIXES) {
     if (clean.endsWith(suffix)) {
       return clean;
